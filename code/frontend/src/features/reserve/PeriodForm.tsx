@@ -88,7 +88,10 @@ function PeriodForm({ initial, reservationId }: PeriodFormProps) {
     }
 
     // The chosen period goes into the address, so it survives moving between categories
-    const query = new URLSearchParams(reservationId ? { ...period, reservation: String(reservationId) } : period)
+    // While a reservation is changed, the visitor goes straight back to the cart, where the change is saved
+    const query = new URLSearchParams(
+      reservationId ? { ...period, reservation: String(reservationId), view: 'cart' } : period,
+    )
     navigate(`/reserve?${query}`)
   }
 
@@ -140,7 +143,7 @@ function PeriodForm({ initial, reservationId }: PeriodFormProps) {
       {error && <FormMessage message={{ text: error, isError: true }} />}
 
       <Button className="sm:self-start" type="submit">
-        Reserveer items
+        {reservationId ? 'Verder naar opslaan' : 'Reserveer items'}
       </Button>
     </form>
   )

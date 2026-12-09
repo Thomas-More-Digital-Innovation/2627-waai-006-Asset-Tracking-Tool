@@ -1,5 +1,5 @@
-import { ArrowLeft, ShoppingCart } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { AlertTriangle, ArrowLeft, ShoppingCart } from 'lucide-react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import Button from '../../components/ui/Button.tsx'
 import FormMessage from '../../components/ui/FormMessage.tsx'
@@ -7,7 +7,7 @@ import QuantityStepper from '../../components/ui/QuantityStepper.tsx'
 import SearchBar from '../../components/ui/SearchBar.tsx'
 import Tile from '../../components/ui/Tile.tsx'
 import { fetchAvailableItems, fetchCategories, type AvailableItem, type Category, type Period } from './api.ts'
-import { clearCart, loadCart, saveCart, type Cart } from './cart.ts'
+import { clearCart, isEditing, loadCart, saveCart, type Cart } from './cart.ts'
 import CartView from './CartView.tsx'
 import { formatMoment, readPeriod } from './period.ts'
 import PeriodForm from './PeriodForm.tsx'
@@ -20,9 +20,10 @@ type AvailabilityProps = {
   showCart: boolean
   // The reservation that is being changed, if any
   reservationId: number | null
+  onSaved: () => void
 }
 
-function Availability({ period, categoryId, showCart, reservationId }: AvailabilityProps) {
+function Availability({ period, categoryId, showCart, reservationId, onSaved }: AvailabilityProps) {
   const [categories, setCategories] = useState<Category[] | null>(null)
   const [items, setItems] = useState<AvailableItem[]>([])
   const [hasError, setHasError] = useState(false)
@@ -114,6 +115,7 @@ function Availability({ period, categoryId, showCart, reservationId }: Availabil
           onReserved={() => {
             clearCart()
             setStoredCart({})
+            onSaved()
           }}
           backHref={`/reserve?${periodQuery}`}
         />
@@ -273,18 +275,65 @@ function ReservePage() {
   const period = readPeriod(params)
   const view = params.get('view')
   const reservationId = Number(params.get('reservation')) || null
+  const [isSaved, setIsSaved] = useState(false)
+
+  // The cart of the reservation that is being changed, keeping the chosen period
+  const cartParams = new URLSearchParams(params)
+  cartParams.delete('category')
+  cartParams.set('view', 'cart')
+  const cartQuery = cartParams.toString()
+
+  // While a reservation is changed and not saved yet, the browser asks before the page is closed or reloaded
+  useEffect(() => {
+    if (!reservationId) {
+      return
+    }
+    function warn(event: BeforeUnloadEvent) {
+      if (isEditing(reservationId!)) {
+        event.preventDefault()
+      }
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [reservationId])
+
+  // Stopping throws the unsaved changes away, so the visitor is asked first
+  function stopEditing(event: MouseEvent) {
+    if (!window.confirm('Je wijzigingen zijn nog niet opgeslagen. Wil je stoppen zonder op te slaan?')) {
+      event.preventDefault()
+      return
+    }
+    clearCart()
+  }
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">{reservationId ? 'Reservering wijzigen' : 'Reserveer'}</h1>
 
-      {reservationId && (
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600">
-          Je past een bestaande reservering aan. Wijzigingen worden pas opgeslagen in het winkelmandje.
-          <Link className="text-primary hover:underline" to="/reservations" onClick={clearCart}>
-            Stoppen met wijzigen
-          </Link>
-        </p>
+      {reservationId && !isSaved && (
+        <div className="flex flex-col gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-amber-900 sm:flex-row sm:items-center">
+          <AlertTriangle className="size-5 shrink-0" aria-hidden="true" />
+          <p className="flex-1 text-sm">
+            <strong>Je past een bestaande reservering aan.</strong>{' '}
+            {view === 'cart'
+              ? 'Klik onderaan op "Wijzigingen opslaan" om je wijzigingen te bewaren.'
+              : 'Je wijzigingen zijn nog niet opgeslagen. Ga naar het winkelmandje en klik op "Wijzigingen opslaan".'}
+          </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {view !== 'cart' && period && (
+              <Link
+                className="flex min-h-10 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:brightness-110"
+                to={`/reserve?${cartQuery}`}
+              >
+                <ShoppingCart className="size-4" aria-hidden="true" />
+                Naar winkelmandje
+              </Link>
+            )}
+            <Link className="text-sm text-primary hover:underline" to="/reservations" onClick={stopEditing}>
+              Stoppen met wijzigen
+            </Link>
+          </div>
+        </div>
       )}
 
       {!period || view === 'period' ? (
@@ -298,6 +347,7 @@ function ReservePage() {
           categoryId={Number(params.get('category'))}
           showCart={view === 'cart'}
           reservationId={reservationId}
+          onSaved={() => setIsSaved(true)}
         />
       )}
     </div>

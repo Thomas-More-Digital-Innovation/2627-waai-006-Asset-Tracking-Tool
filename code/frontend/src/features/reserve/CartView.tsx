@@ -145,6 +145,12 @@ function CartView({ period, items, cart, reservationId, onChange, onReserved, ba
             )}
             {error && <FormMessage message={{ text: error, isError: true }} />}
 
+            {reservationId && (
+              <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                Je wijzigingen zijn pas opgeslagen als je op <strong>Wijzigingen opslaan</strong> klikt.
+              </p>
+            )}
+
             <Button className="sm:self-start" type="submit" disabled={hasTooMany}>
               {reservationId ? 'Wijzigingen opslaan' : 'Reserveren'}
             </Button>

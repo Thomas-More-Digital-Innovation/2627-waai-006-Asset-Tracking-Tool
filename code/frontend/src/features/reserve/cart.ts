@@ -55,6 +55,11 @@ export function startEditing(reservationId: number, period: Period, cart: Cart, 
   store({ period, cart, reservationId, departmentId })
 }
 
+// Whether the given reservation is still being changed: saving or stopping clears the cart
+export function isEditing(reservationId: number): boolean {
+  return loadStored()?.reservationId === reservationId
+}
+
 // The department the reservation that is being changed was placed for
 export function loadEditedDepartment(reservationId: number): number | null {
   const stored = loadStored()
