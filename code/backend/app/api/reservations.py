@@ -212,7 +212,10 @@ def return_reservation(
     if datetime.combine(reservation.end_date, reservation.end_time) > now:
         reservation.end_date = now.date()
         reservation.end_time = now.time()
-    db.add_all(ItemProblem(item_id=problem.item_id, note=problem.note.strip()) for problem in problems)
+    db.add_all(
+        ItemProblem(item_id=problem.item_id, note=problem.note.strip(), reservation_id=reservation.reservation_id)
+        for problem in problems
+    )
     db.commit()
     return reservation
 

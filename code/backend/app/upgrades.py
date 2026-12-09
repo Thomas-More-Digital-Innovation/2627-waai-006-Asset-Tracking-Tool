@@ -20,3 +20,20 @@ def add_returned_at(engine: Engine) -> None:
             text("UPDATE reservations SET returned_at = end_date + end_time WHERE end_date + end_time <= :now"),
             {"now": datetime.now()},
         )
+
+
+def add_problem_reservation(engine: Engine) -> None:
+    """Adds the reservation_id column to item_problems in a database made before it existed.
+
+    Problems reported before this change do not know their reservation, they keep it empty.
+    """
+    columns = {column["name"] for column in inspect(engine).get_columns("item_problems")}
+    if "reservation_id" in columns:
+        return
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "ALTER TABLE item_problems ADD COLUMN reservation_id INTEGER "
+                "REFERENCES reservations (reservation_id) ON DELETE SET NULL"
+            )
+        )

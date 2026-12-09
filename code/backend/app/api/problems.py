@@ -12,9 +12,22 @@ from ..models import Item, ItemProblem, Reservation, ReservationItem
 router = APIRouter(prefix="/problems", tags=["problems"], dependencies=[Depends(get_admin_user)])
 
 
+class ProblemReservation(BaseModel):
+    reservation_id: int
+    start_date: date
+    start_time: time
+    end_date: date
+    end_time: time
+    department_name: str | None
+    user_name: str
+    returned_at: datetime | None
+
+
 class ProblemNote(BaseModel):
     item_problem_id: int
     note: str
+    # The reservation whose return reported the problem, unknown for older problems
+    reservation: ProblemReservation | None
 
 
 class NextBooking(BaseModel):
@@ -75,7 +88,13 @@ def next_bookings(db: Session, item_ids: set[int]) -> dict[int, NextBooking]:
 def list_problems(db: DbSession):
     """Lists every item that has reported problems, with its problems, newest problem first."""
     problems = db.scalars(
-        select(ItemProblem).join(ItemProblem.item).order_by(Item.name, ItemProblem.item_problem_id.desc())
+        select(ItemProblem)
+        .join(ItemProblem.item)
+        .order_by(Item.name, ItemProblem.item_problem_id.desc())
+        .options(
+            selectinload(ItemProblem.reservation).selectinload(Reservation.department),
+            selectinload(ItemProblem.reservation).selectinload(Reservation.user),
+        )
     ).all()
     result: dict[int, ItemWithProblems] = {}
     for problem in problems:
@@ -89,7 +108,25 @@ def list_problems(db: DbSession):
                 problems=[],
                 next_booking=None,
             )
-        result[item.item_id].problems.append(ProblemNote(item_problem_id=problem.item_problem_id, note=problem.note))
+        reservation = problem.reservation
+        result[item.item_id].problems.append(
+            ProblemNote(
+                item_problem_id=problem.item_problem_id,
+                note=problem.note,
+                reservation=ProblemReservation(
+                    reservation_id=reservation.reservation_id,
+                    start_date=reservation.start_date,
+                    start_time=reservation.start_time,
+                    end_date=reservation.end_date,
+                    end_time=reservation.end_time,
+                    department_name=reservation.department.name if reservation.department else None,
+                    user_name=f"{reservation.user.firstname} {reservation.user.lastname}",
+                    returned_at=reservation.returned_at,
+                )
+                if reservation
+                else None,
+            )
+        )
     bookings = next_bookings(db, set(result))
     for item_id, item in result.items():
         item.next_booking = bookings.get(item_id)

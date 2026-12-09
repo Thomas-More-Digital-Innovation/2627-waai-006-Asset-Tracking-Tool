@@ -1,8 +1,22 @@
 import { request } from '../../lib/request.ts'
 
+// The reservation whose return reported a problem
+export type ProblemReservation = {
+  reservation_id: number
+  start_date: string
+  start_time: string
+  end_date: string
+  end_time: string
+  department_name: string | null
+  user_name: string
+  returned_at: string | null
+}
+
 export type ProblemNote = {
   item_problem_id: number
   note: string
+  // Unknown for problems reported before this was kept
+  reservation: ProblemReservation | null
 }
 
 export type NextBooking = {

@@ -11,6 +11,7 @@ import {
   writeOffProblem,
   type ItemWithProblems,
   type ProblemNote,
+  type ProblemReservation,
   type WriteOffShortage,
 } from './api.ts'
 
@@ -20,8 +21,30 @@ function matchesSearch(item: ItemWithProblems, search: string) {
   if (!query) {
     return true
   }
-  const fields = [item.name, item.article_number ?? '', ...item.problems.map((problem) => problem.note)]
+  const fields = [
+    item.name,
+    item.article_number ?? '',
+    ...item.problems.flatMap((problem) => [
+      problem.note,
+      problem.reservation?.user_name ?? '',
+      problem.reservation?.department_name ?? '',
+    ]),
+  ]
   return fields.some((field) => field.toLowerCase().includes(query))
+}
+
+// Who had the item and when, so the admin can find out where it went wrong
+function ReportedBy({ reservation }: { reservation: ProblemReservation | null }) {
+  if (!reservation) {
+    return <span className="text-sm text-gray-500">Reservering onbekend</span>
+  }
+  return (
+    <span className="text-sm text-gray-600">
+      Gemeld bij reservering van {reservation.user_name} · {reservation.department_name ?? 'Geen afdeling'} ·{' '}
+      {formatMoment(reservation.start_date, reservation.start_time.slice(0, 5))} tot{' '}
+      {formatMoment(reservation.end_date, reservation.end_time.slice(0, 5))}
+    </span>
+  )
 }
 
 function StatTile({ label, value }: { label: string; value: number }) {
@@ -126,7 +149,7 @@ function ProblemsPage() {
           ) : (
             <section className="flex flex-col gap-4">
               <SearchBar
-                placeholder="Zoeken op item, artikelcode of probleem…"
+                placeholder="Zoeken op item, artikelcode, probleem of persoon…"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -159,7 +182,10 @@ function ProblemsPage() {
                       <ul className="divide-y divide-gray-200 border-y border-gray-200">
                         {item.problems.map((problem) => (
                           <li className="flex items-center justify-between gap-4 py-3" key={problem.item_problem_id}>
-                            <span className="break-words whitespace-pre-line">{problem.note}</span>
+                            <div className="flex min-w-0 flex-col gap-1">
+                              <span className="break-words whitespace-pre-line">{problem.note}</span>
+                              <ReportedBy reservation={problem.reservation} />
+                            </div>
                             <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
                               <Button
                                 variant="secondary"
@@ -202,7 +228,10 @@ function ProblemsPage() {
                 </>
               )}
             </p>
-            <p className="rounded-md bg-gray-100 p-3 text-sm break-words whitespace-pre-line">{pending.problem.note}</p>
+            <div className="flex flex-col gap-1 rounded-md bg-gray-100 p-3">
+              <p className="text-sm break-words whitespace-pre-line">{pending.problem.note}</p>
+              <ReportedBy reservation={pending.problem.reservation} />
+            </div>
 
             {pending.kind === 'writeOff' && (
               <>
