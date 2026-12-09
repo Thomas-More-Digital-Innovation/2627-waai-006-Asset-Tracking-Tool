@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import Button from '../../components/ui/Button.tsx'
 import FormMessage from '../../components/ui/FormMessage.tsx'
 import Input from '../../components/ui/Input.tsx'
 import { fetchSettings, type ApplicationSettings } from '../settings/api.ts'
-import type { Period } from './api.ts'
+import { updateReservation, type Period } from './api.ts'
+import { clearCart, loadCart, loadEditedDepartment } from './cart.ts'
 
 // The weekday ids of the backend run from 1 (Monday) to 7 (Sunday)
 const dayNames = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag']
@@ -34,13 +35,17 @@ type PeriodFormProps = {
   initial?: Period | null
   // The reservation that is being changed, kept in the address so the cart stays the same
   reservationId?: number | null
+  // Called once the changed reservation is saved
+  onSaved?: () => void
 }
 
-function PeriodForm({ initial, reservationId }: PeriodFormProps) {
+function PeriodForm({ initial, reservationId, onSaved }: PeriodFormProps) {
   const navigate = useNavigate()
   const [settings, setSettings] = useState<ApplicationSettings | null>(null)
   const [isLoaded, setIsLoaded] = useState(false)
   const [error, setError] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+  const [isDone, setIsDone] = useState(false)
 
   // Loads the settings once, to know whether the summer rules apply
   useEffect(() => {
@@ -55,6 +60,17 @@ function PeriodForm({ initial, reservationId }: PeriodFormProps) {
     return null
   }
 
+  if (isDone) {
+    return (
+      <section className="flex w-full max-w-2xl flex-col gap-3 rounded-xl bg-white p-6 shadow">
+        <h2 className="text-lg font-semibold">Je reservering is gewijzigd</h2>
+        <Link className="self-start text-primary hover:underline" to="/reservations">
+          Terug naar reserveringen
+        </Link>
+      </section>
+    )
+  }
+
   // The summer rules only count while the summer arrangement is switched on
   const summer = settings?.is_summer_time ? settings : null
   const fixedStartTime = summer?.summer_start_time?.slice(0, 5)
@@ -62,7 +78,7 @@ function PeriodForm({ initial, reservationId }: PeriodFormProps) {
   const startDay = summer?.summer_start_date_of_week
   const endDay = summer?.summer_end_date_of_week
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     // Prevents the browser from reloading the page when the form is submitted
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -88,7 +104,31 @@ function PeriodForm({ initial, reservationId }: PeriodFormProps) {
     }
 
     // The chosen period goes into the address, so it survives moving between categories
-    // While a reservation is changed, the visitor goes straight back to the cart, where the change is saved
+    // While a reservation is changed, the new period is saved straight away with the items and
+    // department already in the cart. Without a department the cart is needed to pick one first.
+    const departmentId = reservationId ? loadEditedDepartment(reservationId) : null
+    if (reservationId && departmentId) {
+      const cart = loadCart(period, reservationId)
+      const lines = Object.entries(cart)
+        .filter(([, count]) => count > 0)
+        .map(([itemId, count]) => ({ item_id: Number(itemId), count }))
+      setError('')
+      setIsSaving(true)
+      try {
+        await updateReservation(reservationId, period, departmentId, lines)
+        clearCart()
+        setIsDone(true)
+        onSaved?.()
+      } catch (caught) {
+        setError(
+          `${caught instanceof Error ? caught.message : 'Er ging iets mis.'} Pas de periode aan, of ga naar het winkelmandje om de items aan te passen.`,
+        )
+      } finally {
+        setIsSaving(false)
+      }
+      return
+    }
+
     const query = new URLSearchParams(
       reservationId ? { ...period, reservation: String(reservationId), view: 'cart' } : period,
     )
@@ -142,8 +182,8 @@ function PeriodForm({ initial, reservationId }: PeriodFormProps) {
 
       {error && <FormMessage message={{ text: error, isError: true }} />}
 
-      <Button className="sm:self-start" type="submit">
-        {reservationId ? 'Verder naar opslaan' : 'Reserveer items'}
+      <Button className="sm:self-start" type="submit" disabled={isSaving}>
+        {reservationId ? 'Wijzigingen opslaan' : 'Reserveer items'}
       </Button>
     </form>
   )

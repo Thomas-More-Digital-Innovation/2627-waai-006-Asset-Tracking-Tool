@@ -317,7 +317,9 @@ function ReservePage() {
             <strong>Je past een bestaande reservering aan.</strong>{' '}
             {view === 'cart'
               ? 'Klik onderaan op "Wijzigingen opslaan" om je wijzigingen te bewaren.'
-              : 'Je wijzigingen zijn nog niet opgeslagen. Ga naar het winkelmandje en klik op "Wijzigingen opslaan".'}
+              : view === 'period'
+                ? 'Kies de nieuwe periode en klik op "Wijzigingen opslaan".'
+                : 'Je wijzigingen zijn nog niet opgeslagen. Ga naar het winkelmandje en klik op "Wijzigingen opslaan".'}
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {view !== 'cart' && period && (
@@ -337,7 +339,7 @@ function ReservePage() {
       )}
 
       {!period || view === 'period' ? (
-        <PeriodForm initial={period} reservationId={reservationId} />
+        <PeriodForm initial={period} reservationId={reservationId} onSaved={() => setIsSaved(true)} />
       ) : (
         // A new address starts this part over, so the items and cart are loaded again for it,
         // the same as when every link still reloaded the page
