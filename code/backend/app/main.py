@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from .api import auth, backup, categories, departments, items, problems, reservations, settings, users
+from .api import auth, backup, categories, departments, export, items, problems, reservations, settings, users
 from .database import engine
 from .models import Base
 from .reminders import MAIL_SENDER, run_reminders
@@ -29,6 +29,7 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(backup.router, prefix="/api")
 app.include_router(categories.router, prefix="/api")
 app.include_router(departments.router, prefix="/api")
+app.include_router(export.router, prefix="/api")
 app.include_router(items.router, prefix="/api")
 app.include_router(problems.router, prefix="/api")
 app.include_router(reservations.router, prefix="/api")

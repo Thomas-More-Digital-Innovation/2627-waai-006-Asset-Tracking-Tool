@@ -24,6 +24,7 @@ import {
   updateUser,
 } from './api.ts'
 import BackupPanel from './BackupPanel.tsx'
+import ExportPanel from './ExportPanel.tsx'
 import DataManager, { type DataField, type DataValues } from './DataManager.tsx'
 
 const manageOptions = [
@@ -31,6 +32,7 @@ const manageOptions = [
   { value: 'category', label: 'Categorieën' },
   { value: 'department', label: 'Afdelingen' },
   { value: 'user', label: 'Gebruikers' },
+  { value: 'export', label: 'Export' },
   { value: 'backup', label: 'Backup' },
 ]
 
@@ -167,6 +169,7 @@ function ManagePage() {
         />
       )}
 
+      {selected === 'export' && <ExportPanel />}
       {selected === 'backup' && <BackupPanel />}
     </div>
   )
