@@ -1,13 +1,15 @@
 from datetime import date, datetime, time
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..availability import broken_per_item, reserved_per_item
 from ..dependencies import CurrentUser, DbSession, get_admin_user
+from ..mail import send_team_mail
 from ..models import Department, Item, ItemProblem, Reservation, ReservationItem, User
+from ..sso import APP_URL
 from .settings import get_application_setting
 
 router = APIRouter(prefix="/reservations", tags=["reservations"])
@@ -160,14 +162,26 @@ def get_changeable_reservation(db: Session, reservation_id: int, user: User, act
 
 
 @router.delete("/{reservation_id}", status_code=status.HTTP_204_NO_CONTENT)
-def cancel_reservation(reservation_id: int, current_user: CurrentUser, db: DbSession):
+def cancel_reservation(
+    reservation_id: int, current_user: CurrentUser, db: DbSession, background_tasks: BackgroundTasks
+):
     """Cancels a reservation that has not started yet. An admin can cancel any reservation, also a running one."""
     reservation = get_changeable_reservation(db, reservation_id, current_user, "geannuleerd")
+    # Described before it is deleted, afterwards it can no longer be read
+    details = reservation_details(reservation)
+    team = team_mail(reservation)
 
     for line in reservation.reservation_items:
         db.delete(line)
     db.delete(reservation)
     db.commit()
+    background_tasks.add_task(
+        send_team_mail,
+        [team],
+        f"Reservering geannuleerd door {full_name(current_user)}",
+        f"{full_name(current_user)} heeft een reservering geannuleerd. "
+        f"Deze spullen zijn niet meer gereserveerd:\n\n{details}\n{APP_URL}\n",
+    )
 
 
 @router.post(
@@ -269,7 +283,9 @@ def check_reservation(
 
 
 @router.post("", response_model=ReservationResponse, status_code=status.HTTP_201_CREATED)
-def create_reservation(data: ReservationInput, current_user: CurrentUser, db: DbSession):
+def create_reservation(
+    data: ReservationInput, current_user: CurrentUser, db: DbSession, background_tasks: BackgroundTasks
+):
     department, wanted = check_reservation(db, data)
 
     reservation = Reservation(
@@ -284,14 +300,57 @@ def create_reservation(data: ReservationInput, current_user: CurrentUser, db: Db
     )
     db.add(reservation)
     db.commit()
+    # Sent after the response, so placing the reservation does not wait for the mail
+    background_tasks.add_task(
+        send_team_mail,
+        [department.mail],
+        f"Nieuwe reservering van {full_name(current_user)}",
+        f"{full_name(current_user)} heeft een reservering geplaatst.\n\n"
+        f"{reservation_details(reservation)}\n{APP_URL}\n",
+    )
     return reservation
 
 
+def full_name(user: User) -> str:
+    return f"{user.firstname} {user.lastname}"
+
+
+def team_mail(reservation: Reservation) -> str | None:
+    """The address of the team the reservation is for: the mail of its department."""
+    return reservation.department.mail if reservation.department else None
+
+
+def reservation_details(reservation: Reservation) -> str:
+    """Describes a reservation for a mail to the team: whose it is, for which department and period, and what."""
+    items = "\n".join(
+        f"- {line.count}x {line.item.name}" + (f" ({line.item.article_number})" if line.item.article_number else "")
+        for line in reservation.reservation_items
+    )
+    department = reservation.department.name if reservation.department else "geen afdeling"
+    return (
+        f"Reservering #{reservation.reservation_id} van {full_name(reservation.user)} ({reservation.user.email})\n"
+        f"Afdeling: {department}\n"
+        f"Van {reservation.start_date:%d/%m/%Y} om {reservation.start_time:%H:%M} "
+        f"tot {reservation.end_date:%d/%m/%Y} om {reservation.end_time:%H:%M}\n\n"
+        f"Gereserveerd:\n{items}\n"
+    )
+
+
 @router.put("/{reservation_id}", response_model=ReservationResponse)
-def update_reservation(reservation_id: int, data: ReservationInput, current_user: CurrentUser, db: DbSession):
+def update_reservation(
+    reservation_id: int,
+    data: ReservationInput,
+    current_user: CurrentUser,
+    db: DbSession,
+    background_tasks: BackgroundTasks,
+):
     """Changes the period, department and items of a reservation that has not started yet, or any for an admin."""
     reservation = get_changeable_reservation(db, reservation_id, current_user, "gewijzigd")
     department, wanted = check_reservation(db, data, reservation.reservation_id)
+    # Described before the change, so the team sees what it was and what it became
+    before = reservation_details(reservation)
+    # When the department changes, its old team hears it too
+    old_team = team_mail(reservation)
 
     # The old lines are replaced by the new ones; the owner and the moment of placing stay the same
     for line in reservation.reservation_items:
@@ -304,4 +363,11 @@ def update_reservation(reservation_id: int, data: ReservationInput, current_user
     reservation.end_time = data.end_time
     reservation.reservation_items = [ReservationItem(item_id=item_id, count=count) for item_id, count in wanted.items()]
     db.commit()
+    background_tasks.add_task(
+        send_team_mail,
+        [department.mail, old_team],
+        f"Reservering gewijzigd door {full_name(current_user)}",
+        f"{full_name(current_user)} heeft een reservering gewijzigd.\n\n"
+        f"NIEUW\n{reservation_details(reservation)}\nWAS\n{before}\n{APP_URL}\n",
+    )
     return reservation

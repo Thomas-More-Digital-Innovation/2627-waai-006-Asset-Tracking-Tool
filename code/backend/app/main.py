@@ -6,7 +6,8 @@ from fastapi import FastAPI
 from .api import auth, backup, categories, departments, export, items, problems, reservations, settings, users
 from .database import engine
 from .models import Base
-from .reminders import MAIL_SENDER, run_reminders
+from .mail import MAIL_SENDER
+from .reminders import run_reminders
 from .seeders import run_seeders
 from .upgrades import add_problem_reservation, add_returned_at
 

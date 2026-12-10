@@ -11,6 +11,7 @@ Webapplicatie (WaaiTrack) waarmee medewerkers van de Waaiburg materiaal kunnen r
 - **Beheren** – beheerders beheren materiaal, categorieën, afdelingen en gebruikers, en kunnen een back-up downloaden of terugzetten.
 - **Instellingen** – o.a. de zomerregeling.
 - **Herinneringsmails** – is materiaal `REMINDER_AFTER_HOURS` uur na het einde van een reservering nog niet terug, dan krijgt de gebruiker een mail (afdeling in CC). Alleen actief als `MAIL_SENDER` is ingevuld.
+- **Reservatiemails** – bij elke nieuwe, gewijzigde of geannuleerde reservering krijgt het team van de afdeling waarvoor gereserveerd is een mail op het adres van die afdeling, met wie wat reserveerde en voor welke periode (bij een wijziging ook hoe het was; verandert de afdeling, dan krijgen beide teams de mail). Alleen actief als `MAIL_SENDER` is ingevuld.
 
 ## Structuur
 
@@ -48,8 +49,7 @@ Kopieer `code/.env.example` naar `code/.env` en pas aan waar nodig. De belangrij
 | `AUTH_METHOD` | `email` (e-mail + wachtwoord) of `sso` (Microsoft-login). |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Beheerdersaccount dat bij opstarten wordt aangemaakt. Bij SSO wordt dat Microsoft-account beheerder en is het wachtwoord niet nodig. |
 | `AZURE_*` | App-registratie in Azure, nodig voor SSO en/of mails. |
-| `MAIL_SENDER` | Mailbox die de herinneringen verstuurt (leeg = geen mails). Vereist de permissie *Mail.Send*. |
-| `REMINDER_AFTER_HOURS` | Aantal uur na het einde van een reservering voordat de herinnering vertrekt. |
+| `MAIL_SENDER` | Mailbox die de herinneringen en reservatiemails verstuurt (leeg = geen mails). Vereist de permissie *Mail.Send*. || `REMINDER_AFTER_HOURS` | Aantal uur na het einde van een reservering voordat de herinnering vertrekt. |
 | `APP_URL` | Publiek adres van de frontend (gebruikt in mails en voor SSO). |
 
 ## Development omgeving

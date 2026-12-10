@@ -3,40 +3,17 @@ import logging
 import os
 from datetime import datetime, timedelta
 
-import requests
 from sqlalchemy import select
 
 from .database import SessionLocal
+from .mail import send_mail
 from .models import Reservation
-from .sso import APP_URL, client
+from .sso import APP_URL
 
 logger = logging.getLogger("uvicorn.error")
 
-# The mailbox in the tenant the reminders are sent from, without it no reminders are sent
-MAIL_SENDER = os.environ.get("MAIL_SENDER", "").strip()
 # How many hours after the end of a reservation the reminder is sent
 REMINDER_DELAY = timedelta(hours=float(os.environ.get("REMINDER_AFTER_HOURS") or 4))
-
-
-def send_mail(to: str, subject: str, body: str, cc: list[str]) -> None:
-    """Sends a mail through Microsoft Graph, which needs the application permission Mail.Send."""
-    token = client().acquire_token_for_client(scopes=["https://graph.microsoft.com/.default"])
-    if "access_token" not in token:
-        raise RuntimeError(token.get("error_description"))
-    response = requests.post(
-        f"https://graph.microsoft.com/v1.0/users/{MAIL_SENDER}/sendMail",
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        json={
-            "message": {
-                "subject": subject,
-                "body": {"contentType": "Text", "content": body},
-                "toRecipients": [{"emailAddress": {"address": to}}],
-                "ccRecipients": [{"emailAddress": {"address": address}} for address in cc],
-            }
-        },
-        timeout=30,
-    )
-    response.raise_for_status()
 
 
 def send_reminders(since: datetime, until: datetime) -> None:
@@ -61,7 +38,7 @@ def send_reminders(since: datetime, until: datetime) -> None:
             try:
                 # The department of the reservation gets a copy
                 cc = [reservation.department.mail] if reservation.department else []
-                send_mail(reservation.user.email, "Herinnering: spullen terugbrengen", body, cc)
+                send_mail([reservation.user.email], "Herinnering: spullen terugbrengen", body, cc)
             except Exception as exception:
                 logger.warning("Reminder for reservation %s not sent: %s", reservation.reservation_id, exception)
 
