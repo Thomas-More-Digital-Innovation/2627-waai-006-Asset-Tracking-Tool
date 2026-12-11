@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import date, time
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
@@ -21,6 +21,9 @@ class ApplicationSettingSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     is_summer_time: bool
+    # Without dates the summer rules count as long as they are switched on
+    summer_from_date: date | None = None
+    summer_until_date: date | None = None
     summer_start_time: time | None = None
     summer_end_time: time | None = None
     summer_start_date_of_week: int | None = None
@@ -53,6 +56,12 @@ def read_settings(current_user: CurrentUser, db: DbSession):
 
 @router.put("/settings", response_model=ApplicationSettingSchema, dependencies=[Depends(get_admin_user)])
 def update_settings(new_settings: ApplicationSettingSchema, db: DbSession):
+    if (
+        new_settings.summer_from_date
+        and new_settings.summer_until_date
+        and new_settings.summer_until_date < new_settings.summer_from_date
+    ):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "De einddatum ligt voor de begindatum")
     for day_id in (new_settings.summer_start_date_of_week, new_settings.summer_end_date_of_week):
         if day_id is not None and db.get(DayOfWeek, day_id) is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Onbekende weekdag")

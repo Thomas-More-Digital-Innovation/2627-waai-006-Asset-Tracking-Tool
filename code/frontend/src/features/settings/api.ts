@@ -7,6 +7,9 @@ export type DayOfWeek = {
 
 export type ApplicationSettings = {
   is_summer_time: boolean
+  // YYYY-MM-DD; without dates the summer rules count as long as they are switched on
+  summer_from_date: string | null
+  summer_until_date: string | null
   summer_start_time: string | null
   summer_end_time: string | null
   summer_start_date_of_week: number | null

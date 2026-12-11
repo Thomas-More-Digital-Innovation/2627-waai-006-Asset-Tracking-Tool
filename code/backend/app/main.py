@@ -9,7 +9,7 @@ from .models import Base
 from .mail import MAIL_SENDER
 from .reminders import run_reminders
 from .seeders import run_seeders
-from .upgrades import add_problem_reservation, add_returned_at
+from .upgrades import add_problem_reservation, add_returned_at, add_summer_period
 
 
 @asynccontextmanager
@@ -17,6 +17,7 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(engine)
     add_returned_at(engine)
     add_problem_reservation(engine)
+    add_summer_period(engine)
     run_seeders()
     # Reminders are only sent when a sender mailbox is set
     reminders = asyncio.create_task(run_reminders()) if MAIL_SENDER else None

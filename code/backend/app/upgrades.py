@@ -37,3 +37,15 @@ def add_problem_reservation(engine: Engine) -> None:
                 "REFERENCES reservations (reservation_id) ON DELETE SET NULL"
             )
         )
+
+
+def add_summer_period(engine: Engine) -> None:
+    """Adds the period of the summer rules to a database made before it existed.
+
+    Both stay empty, so summer rules that were already switched on keep counting all the time.
+    """
+    columns = {column["name"] for column in inspect(engine).get_columns("application_settings")}
+    with engine.begin() as connection:
+        for name in ("summer_from_date", "summer_until_date"):
+            if name not in columns:
+                connection.execute(text(f"ALTER TABLE application_settings ADD COLUMN {name} DATE"))

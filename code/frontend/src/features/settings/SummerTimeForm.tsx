@@ -37,6 +37,11 @@ function SummerTimeForm() {
     // Prevents the browser from reloading the page when the form is submitted
     event.preventDefault()
 
+    if (current.summer_from_date && current.summer_until_date && current.summer_until_date < current.summer_from_date) {
+      setMessage({ text: 'De einddatum van de periode ligt voor de begindatum.', isError: true })
+      return
+    }
+
     // The end time may be before the start time, because a reservation can run over several days
     try {
       setSettings(await updateSettings(current))
@@ -58,6 +63,23 @@ function SummerTimeForm() {
 
       {settings.is_summer_time && (
         <div className="grid gap-5 sm:grid-cols-2">
+          <p className="text-sm text-gray-600 sm:col-span-2">
+            Laat de periode leeg om de zomerregeling te laten gelden zolang ze aan staat. Met een periode geldt ze
+            alleen voor reserveringen met minstens één dag in die periode.
+          </p>
+          <Input
+            label="Geldig vanaf"
+            type="date"
+            value={settings.summer_from_date ?? ''}
+            onChange={(event) => change({ summer_from_date: event.target.value || null })}
+          />
+          <Input
+            label="Geldig tot en met"
+            type="date"
+            min={settings.summer_from_date ?? undefined}
+            value={settings.summer_until_date ?? ''}
+            onChange={(event) => change({ summer_until_date: event.target.value || null })}
+          />
           <Input
             label="Starttijd"
             type="time"

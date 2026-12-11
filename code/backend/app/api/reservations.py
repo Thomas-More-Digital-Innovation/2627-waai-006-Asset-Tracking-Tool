@@ -76,6 +76,11 @@ def check_summer_rules(db: Session, data: ReservationInput) -> None:
     setting = get_application_setting(db)
     if not setting.is_summer_time:
         return
+    # With a period, only a reservation that has at least one day in it follows the rules
+    if setting.summer_from_date and data.end_date < setting.summer_from_date:
+        return
+    if setting.summer_until_date and data.start_date > setting.summer_until_date:
+        return
 
     problems = []
     if setting.summer_start_time and data.start_time != setting.summer_start_time:

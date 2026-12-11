@@ -15,6 +15,11 @@ function toDateText(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
 
+// A YYYY-MM-DD date as DD/MM/YYYY
+function formatDate(date: string) {
+  return date.split('-').reverse().join('/')
+}
+
 // The weekday of a date as 1 (Monday) to 7 (Sunday)
 function weekdayOf(date: Date) {
   return date.getDay() === 0 ? 7 : date.getDay()
@@ -46,6 +51,9 @@ function PeriodForm({ initial, reservationId, onSaved }: PeriodFormProps) {
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isDone, setIsDone] = useState(false)
+  // Kept in state, because with a summer period the chosen dates decide whether the summer rules count
+  const [startDate, setStartDate] = useState(initial?.start_date ?? '')
+  const [endDate, setEndDate] = useState(initial?.end_date ?? '')
 
   // Loads the settings once, to know whether the summer rules apply
   useEffect(() => {
@@ -73,10 +81,35 @@ function PeriodForm({ initial, reservationId, onSaved }: PeriodFormProps) {
 
   // The summer rules only count while the summer arrangement is switched on
   const summer = settings?.is_summer_time ? settings : null
-  const fixedStartTime = summer?.summer_start_time?.slice(0, 5)
-  const fixedEndTime = summer?.summer_end_time?.slice(0, 5)
-  const startDay = summer?.summer_start_date_of_week
-  const endDay = summer?.summer_end_date_of_week
+  const summerFrom = summer?.summer_from_date
+  const summerUntil = summer?.summer_until_date
+  const hasSummerPeriod = Boolean(summerFrom || summerUntil)
+  // Without a period the rules always count; with one, only for a reservation with a day in it.
+  // Until a date is chosen it is not known yet, then the fields stay free.
+  const knownStart = startDate || endDate
+  const knownEnd = endDate || startDate
+  const summerApplies =
+    Boolean(summer) &&
+    (!hasSummerPeriod ||
+      (Boolean(knownStart) && (!summerFrom || knownEnd >= summerFrom) && (!summerUntil || knownStart <= summerUntil)))
+  const rules = summerApplies ? summer : null
+  const fixedStartTime = rules?.summer_start_time?.slice(0, 5)
+  const fixedEndTime = rules?.summer_end_time?.slice(0, 5)
+  const startDay = rules?.summer_start_date_of_week
+  const endDay = rules?.summer_end_date_of_week
+
+  // Describes the summer period and its rules, so the visitor knows them before choosing dates
+  const summerRules = [
+    summer?.summer_start_date_of_week && `starten op ${dayNames[summer.summer_start_date_of_week - 1]}`,
+    summer?.summer_start_time && `starten om ${summer.summer_start_time.slice(0, 5)}`,
+    summer?.summer_end_date_of_week && `eindigen op ${dayNames[summer.summer_end_date_of_week - 1]}`,
+    summer?.summer_end_time && `eindigen om ${summer.summer_end_time.slice(0, 5)}`,
+  ].filter(Boolean)
+  const summerPeriodText = summerFrom
+    ? summerUntil
+      ? `Van ${formatDate(summerFrom)} tot en met ${formatDate(summerUntil)}`
+      : `Vanaf ${formatDate(summerFrom)}`
+    : summerUntil && `Tot en met ${formatDate(summerUntil)}`
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     // Prevents the browser from reloading the page when the form is submitted
@@ -136,8 +169,12 @@ function PeriodForm({ initial, reservationId, onSaved }: PeriodFormProps) {
   }
 
   // With a fixed weekday the calendar starts on the first such day and moves in steps of a week,
-  // so the browser only accepts dates on that weekday
+  // so the browser only accepts dates on that weekday. With a summer period the rules depend on
+  // the dates themselves, so the calendar stays free and the weekday is checked when saving.
   function dateProps(weekday: number | null | undefined) {
+    if (hasSummerPeriod) {
+      return { min: firstDateOn() }
+    }
     return { min: firstDateOn(weekday), step: weekday ? 7 : undefined }
   }
 
@@ -145,16 +182,25 @@ function PeriodForm({ initial, reservationId, onSaved }: PeriodFormProps) {
     <form className="flex w-full max-w-2xl flex-col gap-5 rounded-xl bg-white p-6 shadow" onSubmit={handleSubmit}>
       <h2 className="text-lg font-semibold">Wanneer wil je reserveren?</h2>
 
+      {hasSummerPeriod && summerPeriodText && summerRules.length > 0 && (
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+          {summerPeriodText} geldt de zomerregeling: {summerRules.join(', ')}.
+        </p>
+      )}
+
       <div className="grid gap-5 sm:grid-cols-2">
         <Input
           label={startDay ? `Startdatum (alleen ${dayNames[startDay - 1]})` : 'Startdatum'}
           name="start_date"
           type="date"
-          defaultValue={initial?.start_date}
+          value={startDate}
+          onChange={(event) => setStartDate(event.target.value)}
           required
           {...dateProps(startDay)}
         />
         <Input
+          // A new field when the time becomes fixed or free again, so the shown value follows
+          key={fixedStartTime ? 'fixed-start' : 'free-start'}
           label="Starttijd"
           name="start_time"
           type="time"
@@ -166,11 +212,13 @@ function PeriodForm({ initial, reservationId, onSaved }: PeriodFormProps) {
           label={endDay ? `Einddatum (alleen ${dayNames[endDay - 1]})` : 'Einddatum'}
           name="end_date"
           type="date"
-          defaultValue={initial?.end_date}
+          value={endDate}
+          onChange={(event) => setEndDate(event.target.value)}
           required
           {...dateProps(endDay)}
         />
         <Input
+          key={fixedEndTime ? 'fixed-end' : 'free-end'}
           label="Eindtijd"
           name="end_time"
           type="time"
